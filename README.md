@@ -4,43 +4,50 @@
 
 # Undervisited Radar: Rank the Next Roblox Breakout
 
-An offline forecaster for make.fun's
-`u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4` bounty. It
-reads one snapshot of game records from `/input/<id>.in` and writes a
-ranked shortlist of at most 10 game ids — only games under 25,000 total
-visits — to `/output/<id>.out` as `{"ranked": [...]}`, likeliest to pass
-100,000 visits within the next 30 days first.
+An offline forecaster built for make.fun's
+`u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4` bounty.
+For each snapshot in `/input/<id>.in` it writes a ranked shortlist of
+at most 10 game ids to `/output/<id>.out` as `{"ranked": [...]}` —
+only games under 25,000 total visits, ordered by how likely each one
+looks to pass 100,000 visits within the 30 days after the snapshot.
 
-## How it ranks
+## How a game is scored
 
-Each eligible game is scored from its snapshot record:
+Four signals are combined into a single forecast score:
 
-- **Recent level** — the mean of its last 3 daily visit counts (log scale).
-- **Growth** — the least-squares slope of log daily visits over the days
-  it recorded any visits; for launches with fewer than 6 active days the
-  slope is damped, since a few days of history make it mostly noise.
-- **Age discount** — older games that are still small rarely take off, so
-  each day since release subtracts a little.
-- **Staying power** — favorite share (favorites / visits) and average
-  session length, centred on typical values, stand in for how long a
-  game's growth is likely to last.
+- **Recent level.** The mean of the last 3 daily visit counts, on a
+  log scale — a game already pulling thousands of visits a day needs
+  far less growth to reach 100k than one pulling dozens.
+- **Growth.** The least-squares slope of log daily visits over the
+  days the game recorded any visits. Log-linear growth separates
+  steady climbers from one-day spikes. For launches with fewer than 6
+  active days the slope is damped to a third, because a slope fitted
+  to a handful of days is mostly noise.
+- **Stickiness.** Favorites per visit and average session length,
+  centred on typical values (about 5% and 14 minutes). The rules say
+  staying power shows in exactly these two fields, so they tilt the
+  score toward games whose growth is likely to persist.
+- **Age.** A small penalty per day since release: a game that has been
+  out for months and is still tiny has usually already had its chance.
 
-The program also decides whether the week looks like one where nothing
-breaks out: when the established games' (25,000+ visits) daily traffic
-over the last 3 days of the window has drifted well below the first 3
-days, it answers with an empty list instead. On the 12 practice
-snapshots that rule separates the three no-breakout weeks (drift
-0.85–0.88) from every breakout week (0.98+), and the ranker scores
-0.07–0.86 per breakout week (best on viral weeks).
+## The empty-list decision
 
-## The program
+Some weeks nothing breaks out, and then any pick scores zero while an
+empty list scores full marks. The program detects those weeks from
+the established games (25,000+ visits): if their combined traffic in
+the last 3 days of the window has fallen well below the first 3 days
+(drift under 0.93), the platform is cooling and the answer is an
+empty list. On the 12 practice snapshots the no-breakout weeks sit at
+drift 0.85–0.88 and every breakout week at 0.98 or above, so the cut
+sits inside a wide, clean gap.
 
-`main.py` (Python 3.13, standard library only) runs offline with no
-network, no randomness and no timestamps, so two runs write
-byte-identical output. It creates `/output` if needed, tolerates a
-read-only working directory, and exits 0 even if a write fails.
+## Running it
 
-Run it locally with:
+`main.py` is Python 3.13, standard library only, fully offline and
+deterministic — no randomness, no clock — so two runs over the same
+snapshot write identical bytes. It creates `/output` when needed,
+tolerates a read-only working directory, and exits 0 even if a write
+fails.
 
 ```sh
 mkdir -p in out
@@ -49,7 +56,10 @@ MAKEFUN_INPUT_DIR=in MAKEFUN_OUTPUT_DIR=out python3 main.py
 cat out/case1.out
 ```
 
+(The `MAKEFUN_*_DIR` overrides exist for local testing; the grader
+uses the default `/input` and `/output`.)
+
 ## Files
 
-- `main.py` — the entrypoint; reads `/input`, ranks, writes `/output`.
+- `main.py` — the entrypoint: reads snapshots, ranks, writes answers.
 - `LICENSE` — MIT.
